@@ -1,0 +1,22 @@
+# Port tables: Ameni (ALU and branch unit)
+
+## alu (done, combinational)
+
+| Name | Direction | Width | Meaning |
+|---|---|---|---|
+| a | in | 32 | First operand |
+| b | in | 32 | Second operand |
+| alu_ctrl | in | 4 | Selects the ALU operation |
+| enable | in | 1 | Enables the ALU operation |
+| result | out | 32 | Result of the selected operation |
+
+
+## branch_unit (done, combinational)
+
+| Name | Direction | Width | Meaning |
+|---|---|---|---|
+| rs1_val | in | 32 | Value of the first source register |
+| rs2_val | in | 32 | Value of the second source register |
+| funct3 | in | 3 | Selects the branch condition |
+| branch | in | 1 | Indicates whether the instruction is a branch |
+| take_branch | out | 1 | Indicates whether the branch is taken |
