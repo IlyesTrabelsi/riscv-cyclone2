@@ -1,5 +1,4 @@
 -- io_regs.vhd : board I/O registers at 0x2000_0000 (bus window decoded outside)
--- Owner: Wassim. See docs/ports_wassim.md.
 -- VHDL-93, ieee.std_logic_1164 + ieee.numeric_std only.
 --
 -- Register map (word offsets inside the I/O window):
