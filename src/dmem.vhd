@@ -2,9 +2,9 @@
 -- Owner: Houssem. See docs/ports_houssem.md.
 -- VHDL-93, ieee.std_logic_1164 + ieee.numeric_std only.
 -- Both the read (into ram_q) and the write happen on the FALLING edge of clk.
--- There is deliberately no reset on the array: resets and asynchronous reads
--- prevent Quartus from inferring M4K blocks. The rst port is kept for the
--- common interface and is ignored; RAM content is zero at power up.
+-- There is deliberately no reset port or reset on the array: resets and
+-- asynchronous reads prevent Quartus from inferring M4K blocks. RAM content is
+-- zero at power up.
 --
 -- Quartus 13 / Cyclone II verification: this style infers 32 RAM segments
 -- (8 M4K blocks) and 7 logic cells.
@@ -16,7 +16,6 @@ use ieee.numeric_std.all;
 entity dmem is
     port (
         clk   : in  std_logic;                     -- system clock, falling edge
-        rst   : in  std_logic;                     -- kept for interface, not used
         en    : in  std_logic := '1';              -- single-step enable: 1 = writes allowed
         we    : in  std_logic;                     -- write enable from bus_decoder
         addr  : in  std_logic_vector(31 downto 0); -- byte address (mem_addr via bus)

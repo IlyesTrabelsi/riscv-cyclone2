@@ -3,8 +3,8 @@
 All blocks follow the team conventions in `docs/team_plan.md`: VHDL-93,
 `ieee.std_logic_1164` + `ieee.numeric_std` only, 32-bit data buses, one
 synchronous active-high `rst`. The data RAM is the only block clocked on the
-**falling** edge; the register file is clocked on the rising edge. `dmem` keeps
-the `rst` port but ignores it (see below); the register file still resets.
+**falling** edge and has no `rst` port (see below); the register file is clocked
+on the rising edge and still has `rst`.
 
 Answers to the open questions in `docs/ports_ilyes.md` are at the bottom.
 
@@ -66,7 +66,6 @@ port was added. If an M4K ROM is wanted later, add a `clk` input and register
 | Name | Direction | Width | Meaning |
 |---|---|---|---|
 | clk | in | 1 | System clock, **falling** edge |
-| rst | in | 1 | Kept for the common interface, deliberately **ignored** |
 | en | in | 1 | Single-step enable, 1 = writes allowed (default `'1'`) |
 | we | in | 1 | Write enable from `bus_decoder` |
 | addr | in | 32 | Byte address (`mem_addr` from the core, via the bus) |
@@ -83,8 +82,8 @@ still fits the single-cycle timing. Addresses outside the RAM region are ignored
 address-window selection is outside the clocked process so the RAM read stays a
 plain synchronous read.
 
-There is **no reset on the array**: `rst` is unused and the contents are zero at
-power up (or from a MIF if one is added later). This is required for block-RAM
+There is **no reset port and no reset on the array**: contents are zero at power
+up (or from a MIF if one is added later). This is required for block-RAM
 inference. Quartus 13 / Cyclone II verification (`quartus_map`, EP2C35F672C6):
 this version infers an `altsyncram` using **32 RAM segments (8 M4K blocks)**. The
 previous asynchronous-read/reset version used about 55,700 logic cells and no
@@ -104,7 +103,7 @@ Mapping to the `cpu_core` draft signals: `mem_addr -> addr`,
 - **Is `en` the single-step signal?** Yes, if the team adopts it: `en = '0'`
   blocks register-file and data-RAM writes (and must block I/O writes in
   `io_regs`). The register file reset is not gated by `en`, so registers can
-  always be cleared; `dmem` has no reset and powers up with zero contents.
+  always be cleared; `dmem` has no reset port and powers up with zero contents.
   The port has a default of `'1'`, so blocks still work if `en` is left open.
 
 ## Viewing the testbenches as waveforms (GHDL + GTKWave)
