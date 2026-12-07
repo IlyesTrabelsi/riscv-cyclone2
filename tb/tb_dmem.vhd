@@ -12,7 +12,6 @@ end entity tb_dmem;
 architecture sim of tb_dmem is
 
     signal clk   : std_logic := '0';
-    signal rst   : std_logic := '0';   -- kept for the port, ignored by dmem
     signal en    : std_logic := '1';
     signal we    : std_logic := '0';
     signal addr  : std_logic_vector(31 downto 0) := (others => '0');
@@ -57,7 +56,6 @@ begin
     dut : entity work.dmem
         port map (
             clk   => clk,
-            rst   => rst,
             en    => en,
             we    => we,
             addr  => addr,
