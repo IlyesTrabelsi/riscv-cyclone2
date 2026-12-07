@@ -37,3 +37,17 @@
 |---|---|---|---|
 | hex | IN | 4 | Binary input value (0 to F) |
 | seg | OUT | 7  | Controls the seven-segment display (active-low) |
+
+
+## debug_unit (done)
+
+| Name | Direction | Width | Meaning |
+|---|---|---|---|
+| clk | in | 1 | FPGA clock |
+| btn_step | in | 1 | Button for step-by-step execution |
+| sw_run | in | 1 | Enables continuous processor execution |
+| sw_sel | in | 1 | Selects the displayed value: PC (0) or instruction (1) |
+| pc | in | 32 | Address of the current instruction |
+| instr | in | 32 | Current instruction |
+| en | out | 1 | Enables processor execution |
+| hex_out | out | 56 | Controls the 8 seven-segment displays |
