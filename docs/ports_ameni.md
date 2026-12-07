@@ -33,7 +33,7 @@
 
 ## Ports du module seg7_decoder
 
-| Port | Direction | Width | Description |
+| Port | Direction | Width | Meaning |
 |---|---|---|---|
-| hex | IN | 4 bits | Binary input value (0 to F) |
-| seg | OUT | 7 bits | Controls the seven-segment display (active-low) |
+| hex | IN | 4 | Binary input value (0 to F) |
+| seg | OUT | 7  | Controls the seven-segment display (active-low) |
