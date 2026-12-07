@@ -1,5 +1,7 @@
 -- tb_dmem.vhd : self-checking testbench for dmem.vhd
--- VHDL-93, no external packages needed. Writes are checked on the falling edge.
+-- VHDL-93, no external packages needed. Reads are registered on the falling
+-- edge, so every check waits for a falling edge after setting the address.
+-- The RAM has no reset: contents start at zero and stay until overwritten.
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -10,7 +12,7 @@ end entity tb_dmem;
 architecture sim of tb_dmem is
 
     signal clk   : std_logic := '0';
-    signal rst   : std_logic := '0';
+    signal rst   : std_logic := '0';   -- kept for the port, ignored by dmem
     signal en    : std_logic := '1';
     signal we    : std_logic := '0';
     signal addr  : std_logic_vector(31 downto 0) := (others => '0');
@@ -76,12 +78,14 @@ begin
 
     stim : process
 
+        -- Set addr, wait for the falling edge that captures ram_q, then check.
         procedure chk(a        : std_logic_vector(31 downto 0);
                       expected : std_logic_vector(31 downto 0);
                       msg      : string) is
         begin
             we <= '0';
             addr <= a;
+            wait until falling_edge(clk);
             wait for 1 ns;
             assert rdata = expected
                 report "FAIL: " & msg & " at 0x" & to_hex(a) & ": got 0x" &
@@ -101,12 +105,8 @@ begin
         end procedure;
 
     begin
-        -- Reset on the falling edge.
-        rst <= '1';
-        wait until falling_edge(clk);
-        wait for 1 ns;
-        rst <= '0';
-        chk(x"10000000", x"00000000", "word 0 after reset");
+        -- Power-up contents are zero; there is no reset to check.
+        chk(x"10000000", x"00000000", "initial word 0");
 
         -- Store and load two words; check they do not alias.
         wr(x"10000000", x"CAFEBABE");
@@ -139,14 +139,6 @@ begin
         chk(x"10000FFC", x"ABCD1234", "last RAM word");
         wr(x"10001000", x"FFFFFFFF");
         chk(x"10000FFC", x"ABCD1234", "write past RAM ignored");
-
-        -- Reset clears the RAM.
-        rst <= '1';
-        wait until falling_edge(clk);
-        wait for 1 ns;
-        rst <= '0';
-        chk(x"10000000", x"00000000", "reset clears word 0");
-        chk(x"10000FFC", x"00000000", "reset clears last word");
 
         report "tb_dmem: PASS" severity note;
         done <= true;

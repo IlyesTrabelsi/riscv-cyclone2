@@ -1,0 +1,12 @@
+DEPTH = 1024;
+WIDTH = 32;
+ADDRESS_RADIX = HEX;
+DATA_RADIX = HEX;
+CONTENT
+BEGIN
+000 : 00500093;  -- addi x1, x0, 5
+001 : 00108093;  -- addi x1, x1, 1
+002 : 00208193;  -- addi x3, x1, 2
+003 : 00000013;  -- nop
+004 : 12345237;  -- lui  x4, 0x12345
+END;

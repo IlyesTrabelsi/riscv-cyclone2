@@ -1,7 +1,16 @@
 -- imem.vhd : 4 KB instruction ROM at 0x0000_0000 - 0x0000_0FFF
 -- Owner: Houssem. See docs/ports_houssem.md.
--- VHDL-93. Arithmetic uses ieee.numeric_std; the optional program loader uses
--- std.textio from the standard library only (no ieee.std_logic_textio).
+-- VHDL-93. Arithmetic uses ieee.numeric_std; the file loader uses std.textio
+-- from the standard library (simulation only, stripped for synthesis).
+--
+-- Two ways to provide the program:
+--   1. init_file = ""      -> use the constant PROGRAM declared below (in code,
+--                             works in simulation and synthesis).
+--   2. init_file = "x.mif" -> Quartus initializes the ROM from that MIF using
+--                             the ram_init_file attribute; GHDL parses the
+--                             very same MIF with the process below.
+-- The read is asynchronous, so Quartus builds the ROM in logic elements rather
+-- than M4K blocks (M4K requires a registered read). See docs/ports_houssem.md.
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -10,7 +19,7 @@ use std.textio.all;
 
 entity imem is
     generic (
-        init_file : string := ""   -- optional text file: one 32-bit hex word per line
+        init_file : string := ""   -- "" = constant PROGRAM, otherwise a .mif path
     );
     port (
         addr  : in  std_logic_vector(31 downto 0);  -- byte address from pc
@@ -23,7 +32,16 @@ architecture rtl of imem is
     constant ROM_WORDS : natural := 1024;                     -- 4 KB = 1024 words
     constant ROM_BASE  : std_logic_vector(31 downto 12) := x"00000";
     type rom_t is array (0 to ROM_WORDS - 1) of std_logic_vector(31 downto 0);
-    signal rom : rom_t := (others => (others => '0'));
+
+    -- Mode 1: edit the instruction words here when init_file is empty.
+    constant PROGRAM : rom_t := (
+        0 => x"00500093",  -- addi x1, x0, 5
+        1 => x"00108093",  -- addi x1, x1, 1
+        2 => x"00208193",  -- addi x3, x1, 2
+        3 => x"00000013",  -- nop
+        4 => x"12345237",  -- lui  x4, 0x12345
+        others => x"00000000"
+    );
 
     function nibble(c : character) return std_logic_vector is
     begin
@@ -48,56 +66,104 @@ architecture rtl of imem is
         end case;
     end function;
 
+    function is_hex(c : character) return boolean is
+    begin
+        return (c >= '0' and c <= '9') or
+               (c >= 'a' and c <= 'f') or
+               (c >= 'A' and c <= 'F');
+    end function;
+
+    function hex_val(c : character) return natural is
+    begin
+        return to_integer(unsigned(nibble(c)));
+    end function;
+
 begin
 
-    -- Simulation-only loader. One 32-bit hex word per line; blank lines and
-    -- lines starting with '--' are ignored; missing words stay at zero.
-    -- Synthesis strips this (the ROM is then the all-zero default), so a real
-    -- program can later be supplied as a MIF without changing the interface.
-    load_rom : process
-        -- synthesis translate_off
-        file f : text;
-        variable l : line;
-        variable found : boolean;
-        variable i : integer;
-        variable word : std_logic_vector(31 downto 0);
-        -- synthesis translate_on
+    -- Mode 1: program compiled into the source file.
+    g_constant : if init_file = "" generate
+        signal rom_c : rom_t := PROGRAM;
     begin
-        -- synthesis translate_off
-        if init_file /= "" then
-            file_open(f, init_file, read_mode);
-            for w in 0 to ROM_WORDS - 1 loop
-                found := false;
-                while not endfile(f) loop
-                    readline(f, l);
-                    i := l.all'low;
-                    while i <= l.all'high and
-                          (l.all(i) = ' ' or l.all(i) = character'val(9) or
-                           l.all(i) = character'val(13)) loop
-                        i := i + 1;
-                    end loop;
-                    if i <= l.all'high and l.all(i) /= '-' then
-                        found := true;   -- data line, not blank/comment
-                        exit;
-                    end if;
-                end loop;
-                exit when not found;
+        instr <= (others => '0') when addr(31 downto 12) /= ROM_BASE
+                 else rom_c(to_integer(unsigned(addr(11 downto 2))));
+    end generate;
 
-                word := (others => '0');
-                if i + 7 <= l.all'high then
-                    for b in 0 to 7 loop
-                        word(31 - 4*b downto 28 - 4*b) := nibble(l.all(i + b));
+    -- Mode 2: program initialized from a MIF file.
+    g_mif : if init_file /= "" generate
+        -- No default initializer on purpose: Quartus 13 otherwise generates
+        -- its own all-zero MIF and ignores the ram_init_file attribute.
+        signal rom_f : rom_t;
+        attribute ram_init_file : string;
+        attribute ram_init_file of rom_f : signal is init_file;
+    begin
+        -- Simulation-only reader for the same MIF Quartus reads at synthesis.
+        -- Accepts HEX address/data radix, 'addr : data;' lines, blank lines and
+        -- '--' comments. One word per line (no MIF ranges).
+        -- synthesis translate_off
+        load_mif : process
+            file f : text;
+            variable l : line;
+            variable colon_pos : integer;
+            variable i : integer;
+            variable addr_val : natural;
+            variable word : std_logic_vector(31 downto 0);
+        begin
+            rom_f <= (others => (others => '0'));
+            wait for 0 ns;  -- let the zero initialization take effect
+
+            file_open(f, init_file, read_mode);
+            while not endfile(f) loop
+                readline(f, l);
+
+                -- Ignore blank lines and lines starting with '--'.
+                i := l.all'low;
+                while i <= l.all'high and
+                      (l.all(i) = ' ' or l.all(i) = character'val(9) or
+                       l.all(i) = character'val(13)) loop
+                    i := i + 1;
+                end loop;
+
+                if i <= l.all'high and l.all(i) /= '-' then
+                    -- Find the colon that separates address from data.
+                    colon_pos := 0;
+                    for j in l.all'low to l.all'high loop
+                        if l.all(j) = ':' then
+                            colon_pos := j;
+                            exit;
+                        end if;
                     end loop;
+
+                    if colon_pos > 0 then
+                        addr_val := 0;
+                        for j in l.all'low to colon_pos - 1 loop
+                            if is_hex(l.all(j)) then
+                                addr_val := addr_val * 16 + hex_val(l.all(j));
+                            end if;
+                        end loop;
+
+                        word := (others => '0');
+                        for j in colon_pos + 1 to l.all'high loop
+                            -- Stop at the MIF statement terminator or a
+                            -- trailing '--' comment (e.g. "addi" contains a,d).
+                            exit when l.all(j) = ';' or l.all(j) = '-';
+                            if is_hex(l.all(j)) then
+                                word := word(27 downto 0) & nibble(l.all(j));
+                            end if;
+                        end loop;
+
+                        if addr_val < ROM_WORDS then
+                            rom_f(addr_val) <= word;
+                        end if;
+                    end if;
                 end if;
-                rom(w) <= word;
             end loop;
             file_close(f);
-        end if;
+            wait;
+        end process;
         -- synthesis translate_on
-        wait;
-    end process;
 
-    instr <= (others => '0') when addr(31 downto 12) /= ROM_BASE
-             else rom(to_integer(unsigned(addr(11 downto 2))));
+        instr <= (others => '0') when addr(31 downto 12) /= ROM_BASE
+                 else rom_f(to_integer(unsigned(addr(11 downto 2))));
+    end generate;
 
 end architecture rtl;
