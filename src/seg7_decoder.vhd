@@ -12,7 +12,7 @@ architecture rtl of seg7_decoder is
 begin
   with hex select
     seg <= "1000000" when "0000",  
-           "1111001" when "0001",  
+           "1111001" when "0001",   
            "0100100" when "0010",  
            "0110000" when "0011", 
            "0011001" when "0100",  
