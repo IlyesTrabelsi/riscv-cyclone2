@@ -1,5 +1,6 @@
 -- tb_imem.vhd : self-checking testbench for imem.vhd
--- Pass the program file with -ginit_file=<path> when running (see run_houssem.sh).
+-- Pass the MIF program file with -ginit_file=<path> when running
+-- (see run_houssem.sh). Without it imem uses its built-in constant PROGRAM.
 
 library ieee;
 use ieee.std_logic_1164.all;

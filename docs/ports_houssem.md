@@ -3,7 +3,8 @@
 All blocks follow the team conventions in `docs/team_plan.md`: VHDL-93,
 `ieee.std_logic_1164` + `ieee.numeric_std` only, 32-bit data buses, one
 synchronous active-high `rst`. The data RAM is the only block clocked on the
-**falling** edge; the register file is clocked on the rising edge.
+**falling** edge; the register file is clocked on the rising edge. `dmem` keeps
+the `rst` port but ignores it (see below); the register file still resets.
 
 Answers to the open questions in `docs/ports_ilyes.md` are at the bottom.
 
@@ -33,33 +34,61 @@ same cycle. All registers are pre-initialized to zero and cleared by `rst`.
 | addr | in | 32 | Byte address from `pc` |
 | instr | out | 32 | Instruction word, combinational |
 
-Generic `init_file : string := ""`: optional text file with one 32-bit hexadecimal
-word per line (blank lines and `--` comments are ignored). Missing words stay at
-zero, i.e. `x"00000000"`, which the control unit treats as a NOP. The ROM covers
-`0x0000_0000`–`0x0000_0FFF` (`addr[11:2]` selects one of 1024 words); addresses
-outside that region read as zero. With `init_file = ""` the ROM is all zeros,
-which is what Quartus infers at synthesis time (the file reader is inside
-`synthesis translate_off` comments). For Quartus, program contents can later be
-supplied as a MIF or by replacing the `rom` constant — the interface does not
-change.
+Generic `init_file : string := ""` chooses how the program is supplied:
 
-## dmem.vhd (done, falling-edge write)
+- **Empty (default):** the `PROGRAM` constant declared inside `imem.vhd` is used.
+  Edit those 32-bit words directly in the source. This works in both simulation
+  and synthesis.
+- **Non-empty:** a Memory Initialization File (`.mif`) is used. Quartus 13 reads
+  it at synthesis through `attribute ram_init_file of rom_f : signal is
+  init_file;`; GHDL parses the *same* file at simulation start with `std.textio`.
+  Required format: `DEPTH = 1024;`, `WIDTH = 32;`, `ADDRESS_RADIX = HEX;`,
+  `DATA_RADIX = HEX;`, then one `NNN : WWWWWWWW;` line per word. Blank lines and
+  `--` comments are allowed; unwritten words stay zero. Example:
+  `tb/imem_program.mif`.
+
+The ROM covers `0x0000_0000`–`0x0000_0FFF` (`addr[11:2]` selects one of 1024
+words); addresses outside that region read as zero. Zero words decode as NOP.
+
+Quartus 13 detail: the ROM signal must have **no default initializer**, otherwise
+Quartus generates its own all-zero MIF and ignores `ram_init_file`. The GHDL file
+reader is wrapped in `synthesis translate_off/on` comments so Quartus strips it.
+Verified with `quartus_map` on EP2C35F672C6: both modes build the ROM correctly.
+
+Because the read is asynchronous, Quartus 13 reports "uninferred RAM logic" and
+builds the ROM from logic elements, not M4K blocks (Cyclone II M4K requires a
+registered read). Keeping `imem` asynchronous was a team decision, so no `clk`
+port was added. If an M4K ROM is wanted later, add a `clk` input and register
+`instr` on the rising edge.
+
+## dmem.vhd (done, falling-edge registered read and write)
 
 | Name | Direction | Width | Meaning |
 |---|---|---|---|
 | clk | in | 1 | System clock, **falling** edge |
-| rst | in | 1 | Synchronous reset, active high, applied on the falling edge |
+| rst | in | 1 | Kept for the common interface, deliberately **ignored** |
 | en | in | 1 | Single-step enable, 1 = writes allowed (default `'1'`) |
 | we | in | 1 | Write enable from `bus_decoder` |
 | addr | in | 32 | Byte address (`mem_addr` from the core, via the bus) |
 | wdata | in | 32 | Store data (`mem_wdata` via the bus) |
-| rdata | out | 32 | Load data (to `bus_decoder` → core `mem_rdata`) |
+| rdata | out | 32 | Registered load data (`ram_q`, to `bus_decoder` → `mem_rdata`) |
 
 The RAM covers `0x1000_0000`–`0x1000_0FFF` (`addr[11:2]` selects one of 1024
-words). Reads are combinational; writes and reset happen on the falling edge so
-a store issued during cycle N is visible to a load in cycle N+1. Addresses outside
-the RAM region are ignored (no write, `rdata` = zero), as a safety net for the
-bus decoder.
+words). On every falling edge `ram_q` captures `ram(index_of(addr))` and a store
+writes `wdata` at the same edge. Read-before-write means a store does not change
+the value captured on that edge. The registered `rdata` is valid in the second
+half of the cycle, before the next rising edge where the core writes `rd`, so it
+still fits the single-cycle timing. Addresses outside the RAM region are ignored
+(no write) and `rdata` is zero, as a safety net for the bus decoder. The
+address-window selection is outside the clocked process so the RAM read stays a
+plain synchronous read.
+
+There is **no reset on the array**: `rst` is unused and the contents are zero at
+power up (or from a MIF if one is added later). This is required for block-RAM
+inference. Quartus 13 / Cyclone II verification (`quartus_map`, EP2C35F672C6):
+this version infers an `altsyncram` using **32 RAM segments (8 M4K blocks)**. The
+previous asynchronous-read/reset version used about 55,700 logic cells and no
+RAM blocks.
 
 Mapping to the `cpu_core` draft signals: `mem_addr -> addr`,
 `mem_wdata -> wdata`, `mem_write -> we` (gated by the bus decoder),
@@ -74,5 +103,37 @@ Mapping to the `cpu_core` draft signals: `mem_addr -> addr`,
   `dmem.rdata` vs. `io_regs` for `mem_rdata`.
 - **Is `en` the single-step signal?** Yes, if the team adopts it: `en = '0'`
   blocks register-file and data-RAM writes (and must block I/O writes in
-  `io_regs`). Reset is not gated by `en`, so the state can always be cleared.
+  `io_regs`). The register file reset is not gated by `en`, so registers can
+  always be cleared; `dmem` has no reset and powers up with zero contents.
   The port has a default of `'1'`, so blocks still work if `en` is left open.
+
+## Viewing the testbenches as waveforms (GHDL + GTKWave)
+
+`tb/run_houssem.sh` now dumps every signal of each testbench to
+`tb/waves/<tb>.ghw` (GHDL's native format) and `tb/waves/<tb>.vcd` while the
+simulations run. Install GTKWave (`sudo apt install gtkwave`) and open a file:
+
+```sh
+gtkwave tb/waves/tb_regfile.ghw
+gtkwave tb/waves/tb_imem.ghw
+gtkwave tb/waves/tb_dmem.ghw
+```
+
+In GTKWave, expand `tb_<name>` → `dut` in the left signal tree, select signals
+(e.g. `clk`, `rst`, `we`, `addr`, `wdata`, `rdata`, or the `regs`/`ram`/`rom`
+arrays) and double-click them to insert into the waveform pane. Use `Z` to zoom
+in, `Shift+Z` to zoom out, and `F` to fit the whole simulation. Alternative: use
+the `.vcd` files if your viewer does not read GHW.
+
+For a one-off dump without the script (from a directory with the analysed work
+library):
+
+```sh
+ghdl -r --std=93 tb_dmem --assert-level=error --wave=tb_dmem.ghw --vcd=tb_dmem.vcd
+ghdl -r --std=93 tb_imem --assert-level=error -ginit_file=../tb/imem_program.mif \
+    --wave=tb_imem.ghw
+```
+
+Useful extra GHDL options: `--stop-time=50ns` (limit the trace),
+`--vcdgz=file.vcd.gz` (compressed VCD), and `--write-wave-opt=opt.txt` /
+`--read-wave-opt=opt.txt` to save/select which signals get dumped.
