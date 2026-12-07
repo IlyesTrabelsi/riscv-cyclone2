@@ -7,7 +7,7 @@
 | a | in | 32 | First operand |
 | b | in | 32 | Second operand |
 | alu_ctrl | in | 4 | Selects the ALU operation |
-| enable | in | 1 | Enables the ALU operation |
+| en | in | 1 | Enables the ALU operation |
 | result | out | 32 | Result of the selected operation |
 
 
