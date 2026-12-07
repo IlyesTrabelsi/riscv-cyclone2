@@ -29,3 +29,11 @@
 | btn_in | in | 1 | Raw physical button signal |
 | btn_out | out | 1 | Debounced button state |
 | pulse | out | 1 | One-clock-cycle pulse when a button press is detected |
+
+
+## Ports du module seg7_decoder
+
+| Port | Direction | Width | Description |
+|---|---|---|---|
+| hex | IN | 4 bits | Binary input value (0 to F) |
+| seg | OUT | 7 bits | Controls the seven-segment display (active-low) |
