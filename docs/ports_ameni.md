@@ -19,3 +19,13 @@
 | funct3 | in | 3 | Selects the branch condition |
 | branch | in | 1 | Indicates whether the instruction is a branch |
 | take_branch | out | 1 | Indicates whether the branch is taken |
+
+
+## debounce (done, sequential)
+
+| Name | Direction | Width | Meaning |
+|---|---|---|---|
+| clk | in | 1 | Clock signal |
+| btn_in | in | 1 | Raw physical button signal |
+| btn_out | out | 1 | Debounced button state |
+| pulse | out | 1 | One-clock-cycle pulse when a button press is detected |
