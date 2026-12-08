@@ -5,11 +5,13 @@ DATA_RADIX = HEX;
 CONTENT
 BEGIN
 000 : 200000b7;  -- lui  x1, 0x20000   I/O base
-001 : 00000113;  -- addi x2, x0, 0     counter
-002 : 0040a183;  -- lw   x3, 4(x1)     switches
-003 : 0021e1b3;  -- or   x3, x3, x2    LEDs = SW | counter
-004 : 0030a023;  -- sw   x3, 0(x1)     LED register
+001 : 00000113;  -- addi x2, x0, 0     counter = 0
+002 : 01000193;  -- addi x3, x0, 16    terminal count
+003 : 0020a023;  -- sw   x2, 0(x1)     LEDs <= x2
+004 : 0020a423;  -- sw   x2, 8(x1)     HEX <= x2
 005 : 00110113;  -- addi x2, x2, 1
-006 : 0020a423;  -- sw   x2, 8(x1)     SEGMENT register
-007 : fe0006e3;  -- beq  x0, x0, -20   loop
+006 : fe314ae3;  -- blt  x2, x3, -12   loop
+007 : 0020a023;  -- sw   x2, 0(x1)     final LEDs
+008 : 0020a423;  -- sw   x2, 8(x1)     final HEX
+009 : 00000063;  -- beq  x0, x0, 0     freeze
 END;

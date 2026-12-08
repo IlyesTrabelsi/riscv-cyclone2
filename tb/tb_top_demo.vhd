@@ -1,9 +1,11 @@
--- tb_top_demo.vhd : end-to-end check that the demo program makes the DE1
--- outputs change. Run from a work library containing all src/*.vhd.
--- VHDL-93.
+-- tb_top_demo.vhd : end-to-end check of the count-to-0x10 demo program.
+-- The HEX displays must show the content of register x2 counting 0000..0010,
+-- then freeze; the LEDs must end up showing 0x10 as well.
+-- Run from a work library containing all src/*.vhd. VHDL-93.
 
 library ieee;
 use ieee.std_logic_1164.all;
+use ieee.numeric_std.all;
 
 entity tb_top_demo is
 end entity tb_top_demo;
@@ -20,6 +22,31 @@ architecture sim of tb_top_demo is
     signal hex2 : std_logic_vector(6 downto 0);
     signal hex3 : std_logic_vector(6 downto 0);
     signal done : boolean := false;
+
+    -- Active-low segment pattern -> hex digit (inverse of top.vhd hex_to_seg).
+    function seg_digit(v : std_logic_vector(6 downto 0))
+        return std_logic_vector is
+    begin
+        case v is
+            when "1000000" => return "0000";  -- 0
+            when "1111001" => return "0001";  -- 1
+            when "0100100" => return "0010";  -- 2
+            when "0110000" => return "0011";  -- 3
+            when "0011001" => return "0100";  -- 4
+            when "0010010" => return "0101";  -- 5
+            when "0000010" => return "0110";  -- 6
+            when "1111000" => return "0111";  -- 7
+            when "0000000" => return "1000";  -- 8
+            when "0010000" => return "1001";  -- 9
+            when "0001000" => return "1010";  -- a
+            when "0000011" => return "1011";  -- b
+            when "1000110" => return "1100";  -- c
+            when "0100001" => return "1101";  -- d
+            when "0000110" => return "1110";  -- e
+            when "0001110" => return "1111";  -- f
+            when others    => return "----";
+        end case;
+    end function;
 
 begin
 
@@ -48,39 +75,48 @@ begin
     end process;
 
     stim : process
-        variable prev_led  : std_logic_vector(9 downto 0);
-        variable prev_hex0 : std_logic_vector(6 downto 0);
-        variable led_changed, hex_changed : boolean := false;
+        variable shown    : std_logic_vector(15 downto 0);
+        variable last     : std_logic_vector(15 downto 0) := (others => '0');
+        variable count_ok : boolean := true;
     begin
-        -- Let the power-on reset release and the first few instructions run.
+        -- Let the power-on reset release (two core cycles).
         wait for 320 ns;
-        prev_led  := ledr;
-        prev_hex0 := hex0;
 
-        -- One loop of the demo program is 6 core cycles = 480 ns here.
-        for i in 1 to 16 loop
-            wait for 480 ns;
-            if ledr /= prev_led then
-                led_changed := true;
+        -- Core clock is 80 ns in this testbench. Sample often enough to see
+        -- every value that the program writes into the SEGMENT register.
+        for i in 1 to 200 loop
+            wait for 80 ns;
+            shown := seg_digit(hex3) & seg_digit(hex2) &
+                     seg_digit(hex1) & seg_digit(hex0);
+            if shown /= last then
+                if unsigned(shown) /= (unsigned(last) + 1) then
+                    count_ok := false;
+                end if;
+                last := shown;
+                exit when last = x"0010";
             end if;
-            if hex0 /= prev_hex0 then
-                hex_changed := true;
-            end if;
-            prev_led  := ledr;
-            prev_hex0 := hex0;
         end loop;
 
-        assert led_changed
-            report "FAIL: LEDR never changed (program did not write the LED register)"
+        assert last = x"0010"
+            report "FAIL: HEX never reached 0x0010"
             severity failure;
-        assert hex_changed
-            report "FAIL: HEX0 never changed (program did not write the SEGMENT register)"
-            severity failure;
-        assert ledr /= "0000000000"
-            report "FAIL: LEDR stayed at zero"
+        assert count_ok
+            report "FAIL: HEX did not count 0000, 0001, 0002, ..."
             severity failure;
 
-        report "tb_top_demo: PASS - LEDs and HEX show activity" severity note;
+        -- The program is now in its self-loop: the value must stay frozen.
+        wait for 800 ns;
+        shown := seg_digit(hex3) & seg_digit(hex2) &
+                 seg_digit(hex1) & seg_digit(hex0);
+        assert shown = x"0010"
+            report "FAIL: counter did not freeze at 0x0010"
+            severity failure;
+        assert ledr = "0000010000"
+            report "FAIL: LEDR does not show 0x0010"
+            severity failure;
+
+        report "tb_top_demo: PASS - x2 counted 0000..0010 on HEX and froze"
+            severity note;
         done <= true;
         wait;
     end process;
