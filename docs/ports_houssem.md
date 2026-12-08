@@ -61,6 +61,30 @@ registered read). Keeping `imem` asynchronous was a team decision, so no `clk`
 port was added. If an M4K ROM is wanted later, add a `clk` input and register
 `instr` on the rising edge.
 
+### Built-in demo program (default `PROGRAM` / `tb/imem_program.mif`)
+
+The constant program now performs real I/O so the DE1 board shows activity:
+
+| # | Instruction | Effect |
+|---|---|---|
+| 0 | `lui x1,0x20000` | `x1` = I/O base `0x2000_0000` |
+| 1 | `addi x2,x0,0` | counter = 0 |
+| 2 | `lw x3,4(x1)` | read `SW[9:0]` from `0x2000_0004` |
+| 3 | `or x3,x3,x2` | combine switches with counter |
+| 4 | `sw x3,0(x1)` | write LED register (`LEDR`/`LEDG`) |
+| 5 | `addi x2,x2,1` | counter++ |
+| 6 | `sw x2,8(x1)` | write SEGMENT register (`HEX3..HEX0`) |
+| 7 | `beq x0,x0,-20` | jump back to #2, forever |
+
+So with no switches moved, the LEDs count up and HEX0..HEX3 (view 0) show the
+same counter; moving the switches ORs their bits into the LEDs. KEY3 still
+cycles to PC/instruction views. The MIF version of the same program is
+`tb/imem_program.mif`; it passes with `-ginit_file=...`.
+
+Quartus 13 verification on EP2C20F484C7 with this program: 0 errors,
+32 RAM segments (the RAM is no longer synthesized away), 1483 logic cells,
+and no stuck-at-GND or unused-pin warnings.
+
 ## dmem.vhd (done, falling-edge registered read and write)
 
 | Name | Direction | Width | Meaning |

@@ -70,15 +70,18 @@ begin
         end procedure;
 
     begin
-        chk(x"00000000", x"00500093", "word 0 (addi x1,x0,5)");
-        chk(x"00000004", x"00108093", "word 1 (addi x1,x1,1)");
-        chk(x"00000008", x"00208193", "word 2 (addi x3,x1,2)");
-        chk(x"0000000C", x"00000013", "word 3 (nop)");
-        chk(x"00000010", x"12345237", "word 4 (lui x4,0x12345)");
+        chk(x"00000000", x"200000b7", "word 0 (lui x1,0x20000)");
+        chk(x"00000004", x"00000113", "word 1 (addi x2,x0,0)");
+        chk(x"00000008", x"0040a183", "word 2 (lw x3,4(x1))");
+        chk(x"0000000C", x"0021e1b3", "word 3 (or x3,x3,x2)");
+        chk(x"00000010", x"0030a023", "word 4 (sw x3,0(x1))");
+        chk(x"00000014", x"00110113", "word 5 (addi x2,x2,1)");
+        chk(x"00000018", x"0020a423", "word 6 (sw x2,8(x1))");
+        chk(x"0000001C", x"fe0006e3", "word 7 (beq x0,x0,-20)");
 
         -- Unwritten words are zero (NOP), byte offsets inside a word are ignored.
-        chk(x"00000014", x"00000000", "word 5 (default)");
-        chk(x"00000001", x"00500093", "byte offset within word 0");
+        chk(x"00000020", x"00000000", "word 8 (default)");
+        chk(x"00000001", x"200000b7", "byte offset within word 0");
         chk(x"00000FFC", x"00000000", "last ROM word");
 
         -- Outside the ROM region the read is zero.
