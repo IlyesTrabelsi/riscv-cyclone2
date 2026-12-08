@@ -227,7 +227,6 @@ begin
     u_dmem : entity work.dmem
         port map (
             clk   => clk,
-            rst   => rst,
             en    => en,
             we    => dmem_we,
             addr  => mem_addr,
