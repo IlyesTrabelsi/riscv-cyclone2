@@ -12,11 +12,18 @@ mkdir -p "$WORK" "$WAVES"
 cd "$WORK"
 
 ghdl -a --std=93 "$ROOT"/src/riscv_pkg.vhd
-ghdl -a --std=93 "$ROOT"/src/alu_decoder.vhd "$ROOT"/src/main_decoder.vhd
+ghdl -a --std=93 "$ROOT"/src/alu.vhd "$ROOT"/src/alu_decoder.vhd \
+              "$ROOT"/src/branch_unit.vhd "$ROOT"/src/main_decoder.vhd
+ghdl -a --std=93 "$ROOT"/src/pc_reg.vhd "$ROOT"/src/imm_gen.vhd
 ghdl -a --std=93 "$ROOT"/src/regfile.vhd "$ROOT"/src/imem.vhd "$ROOT"/src/dmem.vhd
+ghdl -a --std=93 "$ROOT"/src/bus_decoder.vhd "$ROOT"/src/io_regs.vhd
+ghdl -a --std=93 "$ROOT"/src/cpu_core.vhd
+ghdl -a --std=93 "$ROOT"/src/debounce.vhd "$ROOT"/src/seg7_decoder.vhd \
+              "$ROOT"/src/debug_unit.vhd "$ROOT"/src/top.vhd
 ghdl -a --std=93 "$ROOT"/tb/tb_regfile.vhd "$ROOT"/tb/tb_imem.vhd "$ROOT"/tb/tb_dmem.vhd
+ghdl -a --std=93 "$ROOT"/tb/tb_top_demo.vhd
 
-for t in tb_regfile tb_imem tb_dmem; do
+for t in tb_regfile tb_imem tb_dmem tb_top_demo; do
     ghdl -e --std=93 "$t"
 done
 
@@ -27,6 +34,8 @@ ghdl -r --std=93 tb_imem    --assert-level=error \
      --wave="$WAVES/tb_imem.ghw" --vcd="$WAVES/tb_imem.vcd"
 ghdl -r --std=93 tb_dmem    --assert-level=error \
      --wave="$WAVES/tb_dmem.ghw" --vcd="$WAVES/tb_dmem.vcd"
+ghdl -r --std=93 tb_top_demo --assert-level=error \
+     --wave="$WAVES/tb_top_demo.ghw" --vcd="$WAVES/tb_top_demo.vcd"
 
 echo "ALL HOUSSEM TESTBENCHES PASSED"
 echo "Waveforms in $WAVES (open the .ghw files with GTKWave)"

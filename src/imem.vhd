@@ -34,12 +34,22 @@ architecture rtl of imem is
     type rom_t is array (0 to ROM_WORDS - 1) of std_logic_vector(31 downto 0);
 
     -- Mode 1: edit the instruction words here when init_file is empty.
+    -- Demo program: register x2 counts 0 -> 0x10 (16) and then freezes.
+    -- Every loop writes x2 to the SEGMENT register at 0x2000_0008, so HEX3..HEX0
+    -- show the actual content of x2: 0000, 0001, ... 000F, 0010.
+    -- The same value also goes to the LED register at 0x2000_0000.
+    -- KEY0 resets, KEY2 toggles run/step, KEY1 steps, KEY3 cycles HEX views.
     constant PROGRAM : rom_t := (
-        0 => x"00500093",  -- addi x1, x0, 5
-        1 => x"00108093",  -- addi x1, x1, 1
-        2 => x"00208193",  -- addi x3, x1, 2
-        3 => x"00000013",  -- nop
-        4 => x"12345237",  -- lui  x4, 0x12345
+        0 => x"200000b7",  -- lui  x1, 0x20000   x1 = I/O base 0x2000_0000
+        1 => x"00000113",  -- addi x2, x0, 0     x2 = 0 (counter)
+        2 => x"01000193",  -- addi x3, x0, 16    x3 = terminal count 0x10
+        3 => x"0020a023",  -- sw   x2, 0(x1)     LED register <= x2
+        4 => x"0020a423",  -- sw   x2, 8(x1)     SEGMENT <= x2 (HEX shows x2)
+        5 => x"00110113",  -- addi x2, x2, 1     x2++
+        6 => x"fe314ae3",  -- blt  x2, x3, -12   loop while x2 < 16
+        7 => x"0020a023",  -- sw   x2, 0(x1)     final LEDs = 0x10
+        8 => x"0020a423",  -- sw   x2, 8(x1)     final HEX = 0x0010
+        9 => x"00000063",  -- beq  x0, x0, 0     freeze here
         others => x"00000000"
     );
 

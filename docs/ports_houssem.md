@@ -61,6 +61,36 @@ registered read). Keeping `imem` asynchronous was a team decision, so no `clk`
 port was added. If an M4K ROM is wanted later, add a `clk` input and register
 `instr` on the rising edge.
 
+### Built-in demo program (default `PROGRAM` / `tb/imem_program.mif`)
+
+The built-in program makes register `x2` count from 0 to **0x10 (16)** and then
+freeze. Every loop writes `x2` into the SEGMENT register, so with the default
+KEY3 view (0) the HEX displays show the actual content of `x2`:
+`0000, 0001, 0002, … 000F, 0010`. The same value is written to the LED register.
+
+| # | Instruction | Effect |
+|---|---|---|
+| 0 | `lui x1,0x20000` | `x1` = I/O base `0x2000_0000` |
+| 1 | `addi x2,x0,0` | `x2` = 0 (counter) |
+| 2 | `addi x3,x0,16` | `x3` = terminal count `0x10` |
+| 3 | `sw x2,0(x1)` | LED register <= `x2` |
+| 4 | `sw x2,8(x1)` | SEGMENT <= `x2` (HEX shows `x2`) |
+| 5 | `addi x2,x2,1` | `x2++` |
+| 6 | `blt x2,x3,-12` | loop back to #3 while `x2 < 16` |
+| 7 | `sw x2,0(x1)` | final LEDs = `0x10` |
+| 8 | `sw x2,8(x1)` | final HEX = `0x0010` |
+| 9 | `beq x0,x0,0` | freeze here |
+
+The DE1 controls are unchanged: **KEY0** resets (count restarts at 0000),
+**KEY2** toggles run/single-step, **KEY1** executes one instruction per press
+in step mode, and **KEY3** cycles the HEX views (0 = this counter, 1 = PC,
+2/3 = instruction halves). The MIF version of the same program is
+`tb/imem_program.mif`; it passes with `-ginit_file=...`.
+
+Quartus 13 verification on EP2C20F484C7 with this program: 0 errors,
+32 RAM segments (the RAM is no longer synthesized away), 1548 logic cells,
+and no stuck-at-GND or unused-pin warnings.
+
 ## dmem.vhd (done, falling-edge registered read and write)
 
 | Name | Direction | Width | Meaning |
